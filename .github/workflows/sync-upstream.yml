@@ -1,0 +1,42 @@
+name: Sync from Upstream
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream and sync changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/syedzahidsaleem/vajra-forensics-platform.git
+          git fetch upstream --tags
+
+          # Sync main if upstream/main has new commits (preserves original commit authorship)
+          if [ "$(git rev-list --count HEAD..upstream/main)" -gt 0 ]; then
+            git merge --no-edit upstream/main
+            git push origin main
+          fi
+
+          # Fast-forward any other upstream branches without overwriting diverged branches
+          for ref in $(git for-each-ref --format='%(refname:short)' refs/remotes/upstream); do
+            branch="${ref#upstream/}"
+            if [ "$branch" != "main" ] && [ "$branch" != "HEAD" ]; then
+              git push origin "refs/remotes/upstream/$branch:refs/heads/$branch" || true
+            fi
+          done
+
+          git push origin --tags || true
